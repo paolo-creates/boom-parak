@@ -1,0 +1,68 @@
+name: pos_2l
+description: Boom Parak offline point of sale and inventory.
+publish_to: "none"
+version: 1.0.0+1
+
+environment:
+  sdk: ">=3.5.0 <4.0.0"
+
+dependencies:
+  flutter:
+    sdk: flutter
+  sqflite: ^2.3.3
+  path: ^1.9.0
+  provider: ^6.1.2
+  pdf: ^3.11.1
+  printing: ^5.13.2
+  supabase_flutter: ^2.18.3
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^5.0.0
+  flutter_native_splash: ^2.4.0
+
+flutter:
+  uses-material-design: true
+  assets:
+    - assets/images/logo.png
+  fonts:
+    - family: PlusJakartaSans
+      fonts:
+        - asset: assets/fonts/PlusJakartaSans-Regular.ttf
+          weight: 400
+        - asset: assets/fonts/PlusJakartaSans-Medium.ttf
+          weight: 500
+        - asset: assets/fonts/PlusJakartaSans-SemiBold.ttf
+          weight: 600
+        - asset: assets/fonts/PlusJakartaSans-Bold.ttf
+          weight: 700
+        - asset: assets/fonts/PlusJakartaSans-ExtraBold.ttf
+          weight: 800
+    - family: JetBrainsMono
+      fonts:
+        - asset: assets/fonts/JetBrainsMono-Regular.ttf
+          weight: 400
+        - asset: assets/fonts/JetBrainsMono-Medium.ttf
+          weight: 500
+        - asset: assets/fonts/JetBrainsMono-SemiBold.ttf
+          weight: 600
+        - asset: assets/fonts/JetBrainsMono-Bold.ttf
+          weight: 700
+        - asset: assets/fonts/JetBrainsMono-ExtraBold.ttf
+          weight: 800
+
+# Native launch screen shown before Flutter starts. Generate it with:
+#   dart run flutter_native_splash:create
+flutter_native_splash:
+  color: "#F8FAFC"
+  image: assets/images/splash_logo.png
+  color_dark: "#050914"
+  image_dark: assets/images/splash_logo.png
+  android_gravity: center
+  fullscreen: true
+  android_12:
+    color: "#F8FAFC"
+    image: assets/images/splash_logo_12.png
+    color_dark: "#050914"
+    image_dark: assets/images/splash_logo_12.png
