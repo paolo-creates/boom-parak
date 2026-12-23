@@ -13,6 +13,7 @@ import 'register/register_screen.dart';
 import 'reports/reports_screen.dart';
 import 'sales/sales_screen.dart';
 import 'settings/print_failure_banner.dart';
+import 'settings/drawer_failure_banner.dart';
 import 'settings/settings_screen.dart';
 import 'staff_account_dialog.dart';
 import 'splash.dart';
@@ -99,6 +100,7 @@ class _ShellState extends State<Shell> with WidgetsBindingObserver {
                 key: const ValueKey('screen-area'),
                 child: Column(children: [
                   const PrintFailureBanner(),
+                  const DrawerFailureBanner(),
                   Expanded(
                     child: Stack(fit: StackFit.expand, children: [
                       for (var i = 0; i < 4; i++)

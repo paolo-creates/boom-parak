@@ -9,6 +9,7 @@ import '../core/manila_time.dart';
 import '../core/shop_clock.dart';
 import '../data/database.dart';
 import '../data/models.dart';
+import '../data/payment_method.dart';
 import '../printing/printer_service.dart';
 import '../printing/receipt_snapshot_repository.dart';
 
@@ -401,12 +402,12 @@ class AppState extends ChangeNotifier {
               total: res.total,
               cash: input.cashReceived,
               change: res.change,
-              method: input.paymentMethod,
+              method: input.normalizedMethod.name,
               time: ShopClock.now(),
               items: lines.fold(0, (n, l) => n + l.qty),
             ),
             lines);
-        unawaited(onPaymentConfirmed(receipt));
+        unawaited(onPaymentConfirmed(receipt, input.normalizedMethod));
       }
       try {
         await refresh();
@@ -423,7 +424,8 @@ class AppState extends ChangeNotifier {
   }
 
   /// Persist the confirmed receipt before submitting any printer work.
-  Future<void> onPaymentConfirmed(Receipt snapshot) async {
+  Future<void> onPaymentConfirmed(
+      Receipt snapshot, PaymentMethod paymentMethod) async {
     final printer = PrinterService.instance;
     try {
       // Prices can change on another terminal during checkout.
@@ -440,6 +442,10 @@ class AppState extends ChangeNotifier {
     } catch (e) {
       printer.reportFailure(
           snapshot.sale.id, 'Sale saved. Receipt could not be prepared: $e');
+    }
+    if (DrawerPolicy.shouldOpen(paymentMethod,
+        enabled: printer.settings.openDrawerOnCash)) {
+      await printer.openDrawer(saleId: snapshot.sale.id);
     }
   }
 

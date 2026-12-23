@@ -283,6 +283,36 @@ class _PrinterSettingsScreenState extends State<PrinterSettingsScreen>
                   onChanged: (v) =>
                       _run(() => printer.save(s.copyWith(autoPrint: v)))),
               SwitchListTile(
+                  title: const Text('Open drawer on cash payment'),
+                  value: s.openDrawerOnCash,
+                  onChanged: (v) => _run(
+                      () => printer.save(s.copyWith(openDrawerOnCash: v)))),
+              DropdownButtonFormField<int>(
+                  initialValue: s.drawerPin,
+                  decoration: const InputDecoration(labelText: 'Drawer pin'),
+                  items: const [
+                    DropdownMenuItem(value: 0, child: Text('Pin 0')),
+                    DropdownMenuItem(value: 1, child: Text('Pin 1')),
+                  ],
+                  onChanged: (v) {
+                    if (v != null) {
+                      _run(() => printer.save(s.copyWith(drawerPin: v)));
+                    }
+                  }),
+              OutlinedButton.icon(
+                  onPressed: working || printer.busy || !printer.supported
+                      ? null
+                      : () => _run(() async {
+                            final ok =
+                                await printer.openDrawer(reconnect: true);
+                            message(ok
+                                ? 'Drawer command sent.'
+                                : printer.drawerError ??
+                                    'Drawer command failed.');
+                          }),
+                  icon: const Icon(Icons.point_of_sale),
+                  label: const Text('Test Drawer')),
+              SwitchListTile(
                   title: const Text('Auto-cut (if supported)'),
                   value: s.autoCut,
                   onChanged: (v) =>

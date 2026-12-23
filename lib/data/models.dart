@@ -1,4 +1,5 @@
 import '../core/manila_time.dart';
+import 'payment_method.dart';
 
 class Product {
   final int? id;
@@ -76,7 +77,8 @@ enum DiscountType { none, amount }
 class CheckoutInput {
   final DiscountType discountType;
   final double discountValue;
-  final String paymentMethod; // 'cash' or 'other'
+  final String paymentMethod;
+  PaymentMethod get normalizedMethod => PaymentMethod.normalize(paymentMethod);
   final double cashReceived;
   const CheckoutInput({
     required this.discountType,
@@ -92,16 +94,19 @@ class CheckoutResult {
   final double discount;
   final double change;
   final String? error;
+  final PaymentMethod paymentMethod;
 
   const CheckoutResult(
       {required this.saleId,
       required this.total,
       required this.discount,
-      required this.change})
+      required this.change,
+      this.paymentMethod = PaymentMethod.unknown})
       : error = null;
 
   const CheckoutResult.error(String message)
       : saleId = null,
+        paymentMethod = PaymentMethod.unknown,
         total = 0,
         discount = 0,
         change = 0,

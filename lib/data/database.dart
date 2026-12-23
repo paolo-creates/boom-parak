@@ -115,11 +115,12 @@ class DatabaseHelper {
             'p_discount_amount': input.discountType == DiscountType.amount
                 ? input.discountValue
                 : 0,
-            'p_payment_method': input.paymentMethod,
+            'p_payment_method': input.normalizedMethod.databaseValue,
             'p_cash_received': input.cashReceived,
           });
       final row = Map<String, dynamic>.from(result as Map);
       return CheckoutResult(
+        paymentMethod: input.normalizedMethod,
         saleId: (row['sale_id'] as num).toInt(),
         total: (row['total'] as num).toDouble(),
         discount: (row['discount'] as num).toDouble(),

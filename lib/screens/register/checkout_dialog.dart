@@ -5,6 +5,7 @@ import '../../core/constants.dart';
 import '../../core/format.dart';
 import '../../core/theme.dart';
 import '../../data/models.dart';
+import '../../data/payment_method.dart';
 import '../../state/app_state.dart';
 import '../../widgets/keypad.dart';
 import '../../widgets/ui.dart';
@@ -38,6 +39,7 @@ class _CheckoutDialogState extends State<CheckoutDialog> {
   String _cashStr = '';
   late _Field _active = widget.focusDiscount ? _Field.discount : _Field.cash;
   bool _cashMethod = true;
+  PaymentMethod _nonCashMethod = PaymentMethod.eWallet;
   bool _busy = false;
   String? _error;
 
@@ -82,8 +84,8 @@ class _CheckoutDialogState extends State<CheckoutDialog> {
     final input = CheckoutInput(
       discountType: discount <= 0 ? DiscountType.none : DiscountType.amount,
       discountValue: discount,
-      paymentMethod: _cashMethod ? 'cash' : 'other',
-      cashReceived: _cash,
+      paymentMethod: (_cashMethod ? PaymentMethod.cash : _nonCashMethod).name,
+      cashReceived: _cashMethod ? _cash : 0,
     );
     final res = await s.checkout(input);
     if (!mounted) return;
@@ -190,7 +192,7 @@ class _CheckoutDialogState extends State<CheckoutDialog> {
                     _active = _Field.cash;
                   })),
           Pill(
-              label: 'Card or e-wallet',
+              label: 'Non-cash',
               icon: Icons.credit_card_rounded,
               selected: !_cashMethod,
               onTap: () => setState(() {
@@ -198,6 +200,23 @@ class _CheckoutDialogState extends State<CheckoutDialog> {
                     _active = _Field.discount;
                   })),
         ]),
+        if (!_cashMethod)
+          Wrap(spacing: 8, children: [
+            for (final method in const [
+              PaymentMethod.eWallet,
+              PaymentMethod.card,
+              PaymentMethod.bankTransfer,
+            ])
+              Pill(
+                label: switch (method) {
+                  PaymentMethod.eWallet => 'GCash / Maya',
+                  PaymentMethod.card => 'Card',
+                  _ => 'Bank transfer',
+                },
+                selected: _nonCashMethod == method,
+                onTap: () => setState(() => _nonCashMethod = method),
+              ),
+          ]),
         if (_cashMethod) ...[
           const SizedBox(height: 12),
           Wrap(spacing: 8, runSpacing: 8, children: [

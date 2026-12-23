@@ -3,8 +3,11 @@ import 'package:flutter/material.dart';
 import '../../core/format.dart';
 import '../../core/theme.dart';
 import '../../data/models.dart';
+import '../../data/payment_method.dart';
+import '../../printing/printer_service.dart';
 import '../../services/receipt_service.dart';
 import '../settings/print_failure_banner.dart';
+import '../settings/drawer_failure_banner.dart';
 import '../../widgets/ui.dart';
 
 Future<void> showSaleComplete(BuildContext context, CheckoutResult r) {
@@ -62,6 +65,33 @@ Future<void> showSaleComplete(BuildContext context, CheckoutResult r) {
           ),
           const SizedBox(height: 22),
           const PrintFailureBanner(),
+          const DrawerFailureBanner(),
+          if (r.paymentMethod == PaymentMethod.cash)
+            AnimatedBuilder(
+              animation: PrinterService.instance,
+              builder: (context, _) {
+                final printer = PrinterService.instance;
+                if (printer.settings.openDrawerOnCash) {
+                  return const SizedBox.shrink();
+                }
+                return TextButton.icon(
+                  onPressed: printer.busy
+                      ? null
+                      : () async {
+                          final ok = await printer.openDrawer(
+                              saleId: r.saleId, reconnect: true);
+                          if (!ok && context.mounted) {
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              const SnackBar(
+                                  content: Text('Drawer command failed.')),
+                            );
+                          }
+                        },
+                  icon: const Icon(Icons.point_of_sale),
+                  label: const Text('Open Drawer'),
+                );
+              },
+            ),
           Row(children: [
             Expanded(
               child: SecondaryButton(

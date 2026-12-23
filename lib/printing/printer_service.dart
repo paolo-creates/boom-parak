@@ -13,11 +13,23 @@ abstract class PrinterTransport {
   Future<void> connect(PrinterDevice device, PrinterSettings settings);
   Future<void> disconnect();
   Future<void> write(Uint8List bytes);
+
+  Future<void> kickDrawer({int pin = 0, int t1 = 25, int t2 = 250}) {
+    if ((pin != 0 && pin != 1) || t1 < 0 || t1 > 255 || t2 < 0 || t2 > 255) {
+      throw ArgumentError('Invalid drawer pin or pulse timing.');
+    }
+    final bytes = Uint8List.fromList([0x1B, 0x70, pin, t1, t2]);
+    if (kDebugMode) {
+      debugPrint(
+          'Drawer command ${bytes.map((b) => b.toRadixString(16).padLeft(2, '0').toUpperCase()).join(' ')}');
+    }
+    return write(bytes);
+  }
 }
 
 const _channel = MethodChannel('boom_parak/printer');
 
-class BluetoothPrinterTransport implements PrinterTransport {
+class BluetoothPrinterTransport extends PrinterTransport {
   @override
   Future<void> connect(PrinterDevice device, PrinterSettings settings) async {
     await _channel
@@ -35,7 +47,7 @@ class BluetoothPrinterTransport implements PrinterTransport {
   }
 }
 
-class UsbPrinterTransport implements PrinterTransport {
+class UsbPrinterTransport extends PrinterTransport {
   @override
   Future<void> connect(PrinterDevice device, PrinterSettings settings) async {
     await _channel.invokeMethod('connect', {
@@ -71,6 +83,8 @@ class PrinterService extends ChangeNotifier {
   PrinterConnectionState state = PrinterConnectionState.disconnected;
   String? error;
   int? failedSaleId;
+  int? failedDrawerSaleId;
+  String? drawerError;
   bool busy = false;
   bool _initialized = false;
   String? _connectedKey;
@@ -165,6 +179,7 @@ class PrinterService extends ChangeNotifier {
       if (!await connect()) _scheduleReconnect();
     });
   }
+
   Future<bool> bluetoothPermissions() async =>
       await _channel.invokeMethod<bool>('permissions') ?? false;
   Future<List<PrinterDevice>> _list(String method) async {
@@ -221,7 +236,8 @@ class PrinterService extends ChangeNotifier {
           : '$e';
 
   Future<bool> printBytes(Uint8List bytes,
-      {int? saleId, bool reconnect = false}) => _queue(() async {
+          {int? saleId, bool reconnect = false}) =>
+      _queue(() async {
         try {
           if (state != PrinterConnectionState.connected ||
               _connectedKey != _key) {
@@ -259,6 +275,41 @@ class PrinterService extends ChangeNotifier {
       return false;
     }
     return printBytes(EscPosReceiptBuilder(settings).testPrint());
+  }
+
+  /// Queue the pulse after any pending receipt write. A failed pulse is never
+  /// resent automatically because the printer may already have received it.
+  Future<bool> openDrawer({int? saleId, bool reconnect = false}) =>
+      _queue(() async {
+        try {
+          if (state != PrinterConnectionState.connected ||
+              _connectedKey != _key) {
+            if (!settings.autoReconnect && !reconnect) {
+              throw StateError(
+                  'Connect the printer before opening the drawer.');
+            }
+            await _connect();
+          }
+          await Future<void>.delayed(const Duration(milliseconds: 75));
+          await _transport.kickDrawer(pin: settings.drawerPin);
+          if (saleId != null && failedDrawerSaleId == saleId) {
+            failedDrawerSaleId = null;
+          }
+          if (failedDrawerSaleId == null) drawerError = null;
+          return true;
+        } catch (e) {
+          _connectedKey = null;
+          drawerError = _message(e);
+          if (saleId != null) failedDrawerSaleId = saleId;
+          _state(PrinterConnectionState.error, drawerError);
+          return false;
+        }
+      });
+
+  void dismissDrawerFailure() {
+    failedDrawerSaleId = null;
+    drawerError = null;
+    notifyListeners();
   }
 
   void dismissFailure() {

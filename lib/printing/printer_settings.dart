@@ -48,6 +48,8 @@ class PrinterSettings {
   final PaperWidth paper;
   final PrinterProfile profile;
   final bool autoReconnect, autoPrint, autoCut;
+  final bool openDrawerOnCash;
+  final int drawerPin;
   final String storeName, header, footer;
   final int feedLines, baud;
   const PrinterSettings({
@@ -59,6 +61,8 @@ class PrinterSettings {
     this.autoReconnect = true,
     this.autoPrint = true,
     this.autoCut = false,
+    this.openDrawerOnCash = false,
+    this.drawerPin = 0,
     this.storeName = kShopName,
     this.header = kShopLine2,
     this.footer = kReceiptFooter,
@@ -79,6 +83,8 @@ class PrinterSettings {
           bool? autoReconnect,
           bool? autoPrint,
           bool? autoCut,
+          bool? openDrawerOnCash,
+          int? drawerPin,
           String? storeName,
           String? header,
           String? footer,
@@ -93,6 +99,8 @@ class PrinterSettings {
           autoReconnect: autoReconnect ?? this.autoReconnect,
           autoPrint: autoPrint ?? this.autoPrint,
           autoCut: autoCut ?? this.autoCut,
+          openDrawerOnCash: openDrawerOnCash ?? this.openDrawerOnCash,
+          drawerPin: drawerPin ?? this.drawerPin,
           storeName: storeName ?? this.storeName,
           header: header ?? this.header,
           footer: footer ?? this.footer,
@@ -108,6 +116,8 @@ class PrinterSettings {
         'autoReconnect': autoReconnect,
         'autoPrint': autoPrint,
         'autoCut': autoCut,
+        'openDrawerOnCash': openDrawerOnCash,
+        'drawerPin': drawerPin,
         'storeName': storeName,
         'header': header,
         'footer': footer,
@@ -132,6 +142,8 @@ class PrinterSettings {
         autoReconnect: m['autoReconnect'] as bool? ?? true,
         autoPrint: m['autoPrint'] as bool? ?? true,
         autoCut: m['autoCut'] as bool? ?? false,
+        openDrawerOnCash: m['openDrawerOnCash'] as bool? ?? false,
+        drawerPin: m['drawerPin'] == 1 ? 1 : 0,
         storeName: m['storeName'] as String? ?? kShopName,
         header: m['header'] as String? ?? kShopLine2,
         footer: m['footer'] as String? ?? kReceiptFooter,
