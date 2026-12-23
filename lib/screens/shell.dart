@@ -188,9 +188,10 @@ class _BottomNav extends StatelessWidget {
             if (action == 'theme') onToggleDark();
             if (action == 'staff') onCreateStaff();
             if (action == 'updates') showAppUpdateDialog(context);
-            if (action == 'settings')
+            if (action == 'settings') {
               Navigator.of(context).push(MaterialPageRoute<void>(
                   builder: (_) => const SettingsScreen()));
+            }
             if (action == 'signout') _signOut();
           },
           itemBuilder: (_) => [

@@ -99,12 +99,10 @@ class EscPosReceiptBuilder {
     final b = BytesBuilder();
     b.add([0x1b, 0x40]);
     b.add(ascii.encode('Printer test - ${settings.paper.label}\n'));
-    b.add(ascii.encode('1234567890' * (width ~/ 10) +
-        '1234567890'.substring(0, width % 10) +
-        '\n'));
-    b.add(ascii.encode('|' + '-' * (width - 2) + '|\n'));
+    b.add(ascii.encode('${'1234567890' * (width ~/ 10)}${'1234567890'.substring(0, width % 10)}\n'));
+    b.add(ascii.encode('|${'-' * (width - 2)}|\n'));
     b.add(ascii.encode('Sample item\n2 pc x PHP 10.00\n'));
-    b.add(ascii.encode('TOTAL'.padRight(width - 9) + 'PHP 20.00\n'));
+    b.add(ascii.encode('${'TOTAL'.padRight(width - 9)}PHP 20.00\n'));
     _finish(b.add);
     return b.takeBytes();
   }

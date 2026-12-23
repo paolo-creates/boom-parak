@@ -41,9 +41,26 @@ jobs:
           BOOM_PARAK_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
           export BOOM_PARAK_KEYSTORE_PATH="$RUNNER_TEMP/boom-parak.jks"
-          trap 'rm -f "$BOOM_PARAK_KEYSTORE_PATH"' EXIT
+          SIGNING_CHECK="$RUNNER_TEMP/signing-check.csr"
+          trap 'rm -f "$BOOM_PARAK_KEYSTORE_PATH" "$SIGNING_CHECK"' EXIT
 
           printf '%s' "$KEYSTORE_BASE64" | base64 --decode > "$BOOM_PARAK_KEYSTORE_PATH"
+
+          check_signing_key() {
+            keytool -certreq -alias "$BOOM_PARAK_KEY_ALIAS" \
+              -keystore "$BOOM_PARAK_KEYSTORE_PATH" \
+              -storepass:env BOOM_PARAK_KEYSTORE_PASSWORD \
+              -keypass:env BOOM_PARAK_KEY_PASSWORD \
+              -file "$SIGNING_CHECK" >/dev/null 2>&1
+          }
+
+          if ! check_signing_key; then
+            export BOOM_PARAK_KEY_PASSWORD="$BOOM_PARAK_KEYSTORE_PASSWORD"
+            if ! check_signing_key; then
+              echo "::error::Cannot unlock the signing key. Check the keystore, alias and passwords in Actions secrets."
+              exit 1
+            fi
+          fi
           flutter build apk --release
 
       - name: Publish GitHub Release

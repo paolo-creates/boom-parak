@@ -159,7 +159,9 @@ class PrinterService extends ChangeNotifier {
     _reconnectTimer = Timer(const Duration(seconds: 15), () async {
       if (!settings.autoReconnect ||
           _key == null ||
-          state == PrinterConnectionState.connected) return;
+          state == PrinterConnectionState.connected) {
+        return;
+      }
       if (!await connect()) _scheduleReconnect();
     });
   }
@@ -181,10 +183,12 @@ class PrinterService extends ChangeNotifier {
   Future<void> _connect() async {
     if (!supported) throw StateError('Direct printing requires Android.');
     final device = settings.defaultDevice;
-    if (device == null)
+    if (device == null) {
       throw StateError('Select a default printer in Printer Settings.');
-    if (_connectedKey == _key && state == PrinterConnectionState.connected)
+    }
+    if (_connectedKey == _key && state == PrinterConnectionState.connected) {
       return;
+    }
     _state(PrinterConnectionState.connecting);
     await _transport.connect(device, settings);
     _connectedKey = _key;

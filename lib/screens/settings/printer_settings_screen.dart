@@ -39,8 +39,9 @@ class _PrinterSettingsScreenState extends State<PrinterSettingsScreen>
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.resumed && !working && printer.supported)
+    if (state == AppLifecycleState.resumed && !working && printer.supported) {
       _run(_refresh);
+    }
   }
 
   @override
@@ -55,8 +56,9 @@ class _PrinterSettingsScreenState extends State<PrinterSettingsScreen>
   }
 
   void message(String text) {
-    if (mounted)
+    if (mounted) {
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(text)));
+    }
   }
 
   Future<void> _run(Future<void> Function() action) async {
@@ -102,8 +104,9 @@ class _PrinterSettingsScreenState extends State<PrinterSettingsScreen>
 
   Future<void> _select(PrinterDevice d) async {
     if (s.mode == PrinterMode.bluetooth && !d.paired) {
-      if (!await printer.pair(d.id))
+      if (!await printer.pair(d.id)) {
         throw StateError('Could not start pairing.');
+      }
       message('Complete pairing on Android, then tap Refresh.');
       return;
     }
@@ -113,8 +116,9 @@ class _PrinterSettingsScreenState extends State<PrinterSettingsScreen>
     await printer.save(s.mode == PrinterMode.bluetooth
         ? s.copyWith(bluetooth: d)
         : s.copyWith(usb: d));
-    if (!await printer.connect())
+    if (!await printer.connect()) {
       message(printer.error ?? 'Connection failed.');
+    }
   }
 
   Future<void> _saveFields() async {
@@ -156,8 +160,9 @@ class _PrinterSettingsScreenState extends State<PrinterSettingsScreen>
                     : (v) => _run(() async {
                           await printer.save(s.copyWith(mode: v.first));
                           if (mounted) setState(devices.clear);
-                          if (v.first == PrinterMode.usb && printer.supported)
+                          if (v.first == PrinterMode.usb && printer.supported) {
                             await _refresh();
+                          }
                         }),
               ),
               ListTile(
@@ -235,18 +240,19 @@ class _PrinterSettingsScreenState extends State<PrinterSettingsScreen>
               Text('Printer profile',
                   style: Theme.of(context).textTheme.titleLarge),
               DropdownButtonFormField<PaperWidth>(
-                  value: s.paper,
+                  initialValue: s.paper,
                   decoration: const InputDecoration(labelText: 'Paper width'),
                   items: [
                     for (final p in PaperWidth.values)
                       DropdownMenuItem(value: p, child: Text(p.label))
                   ],
                   onChanged: (v) {
-                    if (v != null)
+                    if (v != null) {
                       _run(() => printer.save(s.copyWith(paper: v)));
+                    }
                   }),
               DropdownButtonFormField<PrinterProfile>(
-                  value: s.profile,
+                  initialValue: s.profile,
                   decoration:
                       const InputDecoration(labelText: 'Command language'),
                   items: const [
@@ -260,8 +266,9 @@ class _PrinterSettingsScreenState extends State<PrinterSettingsScreen>
                         child: Text('CPCL (not supported)')),
                   ],
                   onChanged: (v) {
-                    if (v != null)
+                    if (v != null) {
                       _run(() => printer.save(s.copyWith(profile: v)));
+                    }
                   }),
               const Text(
                   'Use ESC/POS for receipt printing. TSPL and CPCL require a different renderer.'),
@@ -288,9 +295,10 @@ class _PrinterSettingsScreenState extends State<PrinterSettingsScreen>
                   divisions: 10,
                   label: '${s.feedLines}',
                   onChanged: (v) {
-                    if (!working)
+                    if (!working) {
                       _run(
                           () => printer.save(s.copyWith(feedLines: v.round())));
+                    }
                   }),
               const Divider(height: 32),
               Text('Receipt text',
