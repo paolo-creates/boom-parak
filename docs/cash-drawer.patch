@@ -1,67 +1,54 @@
-diff --git a/lib/screens/register/checkout_dialog.dart b/lib/screens/register/checkout_dialog.dart
-index 191e47e..7662930 100644
---- a/lib/screens/register/checkout_dialog.dart
-+++ b/lib/screens/register/checkout_dialog.dart
-@@ -39,7 +39,6 @@ class _CheckoutDialogState extends State<CheckoutDialog> {
-   String _cashStr = '';
-   late _Field _active = widget.focusDiscount ? _Field.discount : _Field.cash;
-   bool _cashMethod = true;
--  PaymentMethod _nonCashMethod = PaymentMethod.eWallet;
-   bool _busy = false;
-   String? _error;
- 
-@@ -84,7 +83,7 @@ class _CheckoutDialogState extends State<CheckoutDialog> {
-     final input = CheckoutInput(
-       discountType: discount <= 0 ? DiscountType.none : DiscountType.amount,
-       discountValue: discount,
--      paymentMethod: (_cashMethod ? PaymentMethod.cash : _nonCashMethod).name,
-+      paymentMethod: (_cashMethod ? PaymentMethod.cash : PaymentMethod.eWallet).name,
-       cashReceived: _cashMethod ? _cash : 0,
-     );
-     final res = await s.checkout(input);
-@@ -192,31 +191,14 @@ class _CheckoutDialogState extends State<CheckoutDialog> {
-                     _active = _Field.cash;
-                   })),
-           Pill(
--              label: 'Non-cash',
--              icon: Icons.credit_card_rounded,
-+              label: 'E-wallet',
-+              icon: Icons.account_balance_wallet_outlined,
-               selected: !_cashMethod,
-               onTap: () => setState(() {
-                     _cashMethod = false;
-                     _active = _Field.discount;
-                   })),
-         ]),
--        if (!_cashMethod)
--          Wrap(spacing: 8, children: [
--            for (final method in const [
--              PaymentMethod.eWallet,
--              PaymentMethod.card,
--              PaymentMethod.bankTransfer,
--            ])
--              Pill(
--                label: switch (method) {
--                  PaymentMethod.eWallet => 'GCash / Maya',
--                  PaymentMethod.card => 'Card',
--                  _ => 'Bank transfer',
--                },
--                selected: _nonCashMethod == method,
--                onTap: () => setState(() => _nonCashMethod = method),
--              ),
--          ]),
-         if (_cashMethod) ...[
-           const SizedBox(height: 12),
-           Wrap(spacing: 8, runSpacing: 8, children: [
-@@ -294,7 +276,7 @@ class _CheckoutDialogState extends State<CheckoutDialog> {
-             ),
-           ],
-         ] else
--          Text('The card or e-wallet payment is recorded as paid in full.',
-+          Text('The e-wallet payment is recorded as paid in full.',
-               style: sans(14.5, color: c.muted, h: 1.45)),
-         const SizedBox(height: 20),
-         if (_error != null)
+diff --git a/lib/printing/printer_settings.dart b/lib/printing/printer_settings.dart
+index d5a655e..91a0900 100644
+--- a/lib/printing/printer_settings.dart
++++ b/lib/printing/printer_settings.dart
+@@ -61,7 +61,7 @@ class PrinterSettings {
+     this.autoReconnect = true,
+     this.autoPrint = true,
+     this.autoCut = false,
+-    this.openDrawerOnCash = false,
++    this.openDrawerOnCash = true,
+     this.drawerPin = 0,
+     this.storeName = kShopName,
+     this.header = kShopLine2,
+@@ -117,6 +117,7 @@ class PrinterSettings {
+         'autoPrint': autoPrint,
+         'autoCut': autoCut,
+         'openDrawerOnCash': openDrawerOnCash,
++        'drawerAutoDefaultVersion': 1,
+         'drawerPin': drawerPin,
+         'storeName': storeName,
+         'header': header,
+@@ -142,7 +143,7 @@ class PrinterSettings {
+         autoReconnect: m['autoReconnect'] as bool? ?? true,
+         autoPrint: m['autoPrint'] as bool? ?? true,
+         autoCut: m['autoCut'] as bool? ?? false,
+-        openDrawerOnCash: m['openDrawerOnCash'] as bool? ?? false,
++        openDrawerOnCash: m['openDrawerOnCash'] as bool? ?? true,
+         drawerPin: m['drawerPin'] == 1 ? 1 : 0,
+         storeName: m['storeName'] as String? ?? kShopName,
+         header: m['header'] as String? ?? kShopLine2,
+@@ -158,7 +159,19 @@ class PrinterSettingsRepository {
+     final raw = await DatabaseHelper.instance.getSetting('printer_settings_v1');
+     if (raw == null) return const PrinterSettings();
+     try {
+-      return PrinterSettings.fromMap(jsonDecode(raw) as Map);
++      final values = jsonDecode(raw) as Map;
++      if (values['drawerAutoDefaultVersion'] == null) {
++        // Enable automatic cash drawer opening once for existing installs.
++        values['openDrawerOnCash'] = true;
++        final settings = PrinterSettings.fromMap(values);
++        try {
++          await save(settings);
++        } catch (_) {
++          // Keep the drawer enabled for this session if persistence fails.
++        }
++        return settings;
++      }
++      return PrinterSettings.fromMap(values);
+     } on FormatException {
+       return const PrinterSettings();
+     } on TypeError {
 diff --git a/lib/data/payment_method.dart b/lib/data/payment_method.dart
 new file mode 100644
 index 0000000..5e5cc07

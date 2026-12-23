@@ -61,7 +61,7 @@ class PrinterSettings {
     this.autoReconnect = true,
     this.autoPrint = true,
     this.autoCut = false,
-    this.openDrawerOnCash = false,
+    this.openDrawerOnCash = true,
     this.drawerPin = 0,
     this.storeName = kShopName,
     this.header = kShopLine2,
@@ -117,6 +117,7 @@ class PrinterSettings {
         'autoPrint': autoPrint,
         'autoCut': autoCut,
         'openDrawerOnCash': openDrawerOnCash,
+        'drawerAutoDefaultVersion': 1,
         'drawerPin': drawerPin,
         'storeName': storeName,
         'header': header,
@@ -142,7 +143,7 @@ class PrinterSettings {
         autoReconnect: m['autoReconnect'] as bool? ?? true,
         autoPrint: m['autoPrint'] as bool? ?? true,
         autoCut: m['autoCut'] as bool? ?? false,
-        openDrawerOnCash: m['openDrawerOnCash'] as bool? ?? false,
+        openDrawerOnCash: m['openDrawerOnCash'] as bool? ?? true,
         drawerPin: m['drawerPin'] == 1 ? 1 : 0,
         storeName: m['storeName'] as String? ?? kShopName,
         header: m['header'] as String? ?? kShopLine2,
@@ -158,7 +159,19 @@ class PrinterSettingsRepository {
     final raw = await DatabaseHelper.instance.getSetting('printer_settings_v1');
     if (raw == null) return const PrinterSettings();
     try {
-      return PrinterSettings.fromMap(jsonDecode(raw) as Map);
+      final values = jsonDecode(raw) as Map;
+      if (values['drawerAutoDefaultVersion'] == null) {
+        // Enable automatic cash drawer opening once for existing installs.
+        values['openDrawerOnCash'] = true;
+        final settings = PrinterSettings.fromMap(values);
+        try {
+          await save(settings);
+        } catch (_) {
+          // Keep the drawer enabled for this session if persistence fails.
+        }
+        return settings;
+      }
+      return PrinterSettings.fromMap(values);
     } on FormatException {
       return const PrinterSettings();
     } on TypeError {
