@@ -6,6 +6,7 @@ import '../../core/theme.dart';
 import '../../data/database.dart';
 import '../../data/models.dart';
 import '../../services/receipt_service.dart';
+import '../../printing/receipt_snapshot_repository.dart';
 import '../../state/app_state.dart';
 import '../../widgets/ui.dart';
 import 'sale_edit_dialog.dart';
@@ -185,6 +186,10 @@ Future<void> _deleteSale(BuildContext context, Receipt receipt) async {
                       try {
                         await DatabaseHelper.instance
                             .deleteSale(receipt, restoreStock: restoreStock);
+                        try {
+                          await const ReceiptSnapshotRepository()
+                              .remove(receipt.sale.id);
+                        } catch (_) {}
                         if (ctx.mounted) Navigator.pop(ctx, true);
                       } catch (e) {
                         if (ctx.mounted) {

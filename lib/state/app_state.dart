@@ -9,6 +9,8 @@ import '../core/manila_time.dart';
 import '../core/shop_clock.dart';
 import '../data/database.dart';
 import '../data/models.dart';
+import '../printing/printer_service.dart';
+import '../printing/receipt_snapshot_repository.dart';
 
 class AppState extends ChangeNotifier {
   final DatabaseHelper _db = DatabaseHelper.instance;
@@ -376,17 +378,68 @@ class AppState extends ChangeNotifier {
 
   Future<CheckoutResult> checkout(CheckoutInput input) async {
     if (cart.isEmpty) return const CheckoutResult.error('The ticket is empty.');
+    final lines = [
+      for (final l in cart.values)
+        ReceiptLine(l.product.name, l.qty, l.unitPrice,
+            unitType: l.unitType,
+            piecesPerUnit: l.piecesPerUnit,
+            isFreebie: l.isFreebie),
+    ];
     try {
       final res = await _db.checkout(cart.values.toList(), input);
       cart.clear();
       await _saveCart();
-      await refresh();
+      // The server has committed the sale. Never report checkout failure if
+      // local receipt storage, printing, or the subsequent refresh fails.
+      if (res.ok) {
+        final receipt = Receipt(
+            SaleSummary(
+              id: res.saleId!,
+              subtotal: round2(res.total + res.discount),
+              discount: res.discount,
+              discountLabel: '',
+              total: res.total,
+              cash: input.cashReceived,
+              change: res.change,
+              method: input.paymentMethod,
+              time: ShopClock.now(),
+              items: lines.fold(0, (n, l) => n + l.qty),
+            ),
+            lines);
+        unawaited(onPaymentConfirmed(receipt));
+      }
+      try {
+        await refresh();
+      } catch (e) {
+        debugPrint('Sale saved; refresh failed: $e');
+      }
       return res;
     } on CheckoutException catch (e) {
       await refresh();
       return CheckoutResult.error(e.message);
     } catch (e) {
       return CheckoutResult.error('Checkout failed. Nothing was saved. ($e)');
+    }
+  }
+
+  /// Persist the confirmed receipt before submitting any printer work.
+  Future<void> onPaymentConfirmed(Receipt snapshot) async {
+    final printer = PrinterService.instance;
+    try {
+      // Prices can change on another terminal during checkout.
+      final lineTotal = snapshot.lines.fold(0.0, (n, l) => n + l.total);
+      final Receipt receipt;
+      if ((lineTotal - snapshot.sale.subtotal).abs() > .005) {
+        receipt = await _db.getReceipt(snapshot.sale.id) ??
+            (throw StateError('Confirmed receipt is unavailable.'));
+      } else {
+        receipt = snapshot;
+      }
+      await const ReceiptSnapshotRepository().save(receipt);
+      if (printer.settings.autoPrint) await printer.printReceipt(receipt);
+    } catch (e) {
+      printer.reportFailure(
+          snapshot.sale.id, 'Sale saved. Receipt could not be prepared: $e');
     }
   }
 

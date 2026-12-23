@@ -12,6 +12,8 @@ import 'inventory/inventory_screen.dart';
 import 'register/register_screen.dart';
 import 'reports/reports_screen.dart';
 import 'sales/sales_screen.dart';
+import 'settings/print_failure_banner.dart';
+import 'settings/settings_screen.dart';
 import 'staff_account_dialog.dart';
 import 'splash.dart';
 
@@ -96,6 +98,7 @@ class _ShellState extends State<Shell> with WidgetsBindingObserver {
               Expanded(
                 key: const ValueKey('screen-area'),
                 child: Column(children: [
+                  const PrintFailureBanner(),
                   Expanded(
                     child: Stack(fit: StackFit.expand, children: [
                       for (var i = 0; i < 4; i++)
@@ -185,9 +188,13 @@ class _BottomNav extends StatelessWidget {
             if (action == 'theme') onToggleDark();
             if (action == 'staff') onCreateStaff();
             if (action == 'updates') showAppUpdateDialog(context);
+            if (action == 'settings')
+              Navigator.of(context).push(MaterialPageRoute<void>(
+                  builder: (_) => const SettingsScreen()));
             if (action == 'signout') _signOut();
           },
           itemBuilder: (_) => [
+            const PopupMenuItem(value: 'settings', child: Text('Settings')),
             PopupMenuItem(
                 value: 'theme', child: Text(dark ? 'Light mode' : 'Dark mode')),
             if (isAdmin)
@@ -296,6 +303,13 @@ class _Rail extends StatelessWidget {
             icon: Icon(Icons.system_update_alt_rounded,
                 size: context.u(22), color: c.muted),
           ),
+        IconButton(
+          tooltip: 'Settings',
+          onPressed: () => Navigator.of(context).push(
+              MaterialPageRoute<void>(builder: (_) => const SettingsScreen())),
+          icon: Icon(Icons.settings_outlined,
+              size: context.u(22), color: c.muted),
+        ),
         const SizedBox(height: 14),
         IconButton(
           tooltip: 'Sign out',

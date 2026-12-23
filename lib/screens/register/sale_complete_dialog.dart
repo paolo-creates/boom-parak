@@ -4,6 +4,7 @@ import '../../core/format.dart';
 import '../../core/theme.dart';
 import '../../data/models.dart';
 import '../../services/receipt_service.dart';
+import '../settings/print_failure_banner.dart';
 import '../../widgets/ui.dart';
 
 Future<void> showSaleComplete(BuildContext context, CheckoutResult r) {
@@ -60,6 +61,7 @@ Future<void> showSaleComplete(BuildContext context, CheckoutResult r) {
             ]),
           ),
           const SizedBox(height: 22),
+          const PrintFailureBanner(),
           Row(children: [
             Expanded(
               child: SecondaryButton(

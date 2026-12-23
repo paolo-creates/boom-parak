@@ -17,12 +17,18 @@ import java.net.URL
 import java.util.concurrent.Executors
 
 class MainActivity : FlutterActivity() {
+    private var printerBridge: PrinterBridge? = null
+    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<String>, grantResults: IntArray) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        printerBridge?.onPermissionsResult(requestCode)
+    }
     private val worker = Executors.newSingleThreadExecutor()
     private val latestRelease = "https://api.github.com/repos/paolo-creates/boom-parak/releases/latest"
     private val apkName = "boom-parak-android.apk"
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        printerBridge = PrinterBridge(this, flutterEngine.dartExecutor.binaryMessenger)
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "boom_parak/updates")
             .setMethodCallHandler { call, result ->
                 when (call.method) {
@@ -214,6 +220,7 @@ class MainActivity : FlutterActivity() {
     }
 
     override fun onDestroy() {
+        printerBridge?.close()
         worker.shutdownNow()
         super.onDestroy()
     }

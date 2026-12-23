@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import '../../printing/receipt_snapshot_repository.dart';
 import 'package:provider/provider.dart';
 
 import '../../core/format.dart';
@@ -148,6 +149,10 @@ class _SaleEditDialogState extends State<SaleEditDialog> {
         syncStock: _syncStock,
         cashReceived: cash,
       );
+      // The next reprint must read the corrected sale.
+      try {
+        await const ReceiptSnapshotRepository().remove(widget.receipt.sale.id);
+      } catch (_) {}
       if (mounted) Navigator.pop(context, true);
     } catch (e) {
       if (mounted) {

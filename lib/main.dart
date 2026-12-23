@@ -7,6 +7,7 @@ import 'app.dart';
 import 'core/supabase_config.dart';
 import 'data/database.dart';
 import 'state/app_state.dart';
+import 'printing/printer_service.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -28,6 +29,7 @@ Future<void> main() async {
       ? WidgetsBinding.instance.platformDispatcher.platformBrightness ==
           Brightness.dark
       : stored == '1';
+  await PrinterService.instance.init();
 
   runApp(ChangeNotifierProvider(
     create: (_) => AppState(dark: dark),
