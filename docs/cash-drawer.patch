@@ -1,421 +1,67 @@
-diff --git a/lib/data/database.dart b/lib/data/database.dart
-index 0d7b6e4..056d0d3 100644
---- a/lib/data/database.dart
-+++ b/lib/data/database.dart
-@@ -115,11 +115,12 @@ class DatabaseHelper {
-             'p_discount_amount': input.discountType == DiscountType.amount
-                 ? input.discountValue
-                 : 0,
--            'p_payment_method': input.paymentMethod,
-+            'p_payment_method': input.normalizedMethod.databaseValue,
-             'p_cash_received': input.cashReceived,
-           });
-       final row = Map<String, dynamic>.from(result as Map);
-       return CheckoutResult(
-+        paymentMethod: input.normalizedMethod,
-         saleId: (row['sale_id'] as num).toInt(),
-         total: (row['total'] as num).toDouble(),
-         discount: (row['discount'] as num).toDouble(),
-diff --git a/lib/data/models.dart b/lib/data/models.dart
-index c2bcea6..5e96b14 100644
---- a/lib/data/models.dart
-+++ b/lib/data/models.dart
-@@ -1,4 +1,5 @@
- import '../core/manila_time.dart';
-+import 'payment_method.dart';
- 
- class Product {
-   final int? id;
-@@ -76,7 +77,8 @@ enum DiscountType { none, amount }
- class CheckoutInput {
-   final DiscountType discountType;
-   final double discountValue;
--  final String paymentMethod; // 'cash' or 'other'
-+  final String paymentMethod;
-+  PaymentMethod get normalizedMethod => PaymentMethod.normalize(paymentMethod);
-   final double cashReceived;
-   const CheckoutInput({
-     required this.discountType,
-@@ -92,16 +94,19 @@ class CheckoutResult {
-   final double discount;
-   final double change;
-   final String? error;
-+  final PaymentMethod paymentMethod;
- 
-   const CheckoutResult(
-       {required this.saleId,
-       required this.total,
-       required this.discount,
--      required this.change})
-+      required this.change,
-+      this.paymentMethod = PaymentMethod.unknown})
-       : error = null;
- 
-   const CheckoutResult.error(String message)
-       : saleId = null,
-+        paymentMethod = PaymentMethod.unknown,
-         total = 0,
-         discount = 0,
-         change = 0,
-diff --git a/lib/printing/printer_service.dart b/lib/printing/printer_service.dart
-index e70a8ee..a987627 100644
---- a/lib/printing/printer_service.dart
-+++ b/lib/printing/printer_service.dart
-@@ -13,11 +13,22 @@ abstract class PrinterTransport {
-   Future<void> connect(PrinterDevice device, PrinterSettings settings);
-   Future<void> disconnect();
-   Future<void> write(Uint8List bytes);
-+
-+  Future<void> kickDrawer({int pin = 0, int t1 = 25, int t2 = 250}) {
-+    if ((pin != 0 && pin != 1) || t1 < 0 || t1 > 255 || t2 < 0 || t2 > 255) {
-+      throw ArgumentError('Invalid drawer pin or pulse timing.');
-+    }
-+    final bytes = Uint8List.fromList([0x1B, 0x70, pin, t1, t2]);
-+    if (kDebugMode) {
-+      debugPrint('Drawer command ${bytes.map((b) => b.toRadixString(16).padLeft(2, '0').toUpperCase()).join(' ')}');
-+    }
-+    return write(bytes);
-+  }
- }
- 
- const _channel = MethodChannel('boom_parak/printer');
- 
--class BluetoothPrinterTransport implements PrinterTransport {
-+class BluetoothPrinterTransport extends PrinterTransport {
-   @override
-   Future<void> connect(PrinterDevice device, PrinterSettings settings) async {
-     await _channel
-@@ -35,7 +46,7 @@ class BluetoothPrinterTransport implements PrinterTransport {
-   }
- }
- 
--class UsbPrinterTransport implements PrinterTransport {
-+class UsbPrinterTransport extends PrinterTransport {
-   @override
-   Future<void> connect(PrinterDevice device, PrinterSettings settings) async {
-     await _channel.invokeMethod('connect', {
-@@ -71,6 +82,8 @@ class PrinterService extends ChangeNotifier {
-   PrinterConnectionState state = PrinterConnectionState.disconnected;
-   String? error;
-   int? failedSaleId;
-+  int? failedDrawerSaleId;
-+  String? drawerError;
-   bool busy = false;
-   bool _initialized = false;
-   String? _connectedKey;
-@@ -261,6 +274,39 @@ class PrinterService extends ChangeNotifier {
-     return printBytes(EscPosReceiptBuilder(settings).testPrint());
-   }
- 
-+  /// Queue the pulse after any pending receipt write. A failed pulse is never
-+  /// resent automatically because the printer may already have received it.
-+  Future<bool> openDrawer({int? saleId, bool reconnect = false}) =>
-+      _queue(() async {
-+        try {
-+          if (state != PrinterConnectionState.connected || _connectedKey != _key) {
-+            if (!settings.autoReconnect && !reconnect) {
-+              throw StateError('Connect the printer before opening the drawer.');
-+            }
-+            await _connect();
-+          }
-+          await Future<void>.delayed(const Duration(milliseconds: 75));
-+          await _transport.kickDrawer(pin: settings.drawerPin);
-+          if (saleId != null && failedDrawerSaleId == saleId) {
-+            failedDrawerSaleId = null;
-+          }
-+          if (failedDrawerSaleId == null) drawerError = null;
-+          return true;
-+        } catch (e) {
-+          _connectedKey = null;
-+          drawerError = _message(e);
-+          if (saleId != null) failedDrawerSaleId = saleId;
-+          _state(PrinterConnectionState.error, drawerError);
-+          return false;
-+        }
-+      });
-+
-+  void dismissDrawerFailure() {
-+    failedDrawerSaleId = null;
-+    drawerError = null;
-+    notifyListeners();
-+  }
-+
-   void dismissFailure() {
-     failedSaleId = null;
-     notifyListeners();
-diff --git a/lib/printing/printer_settings.dart b/lib/printing/printer_settings.dart
-index e8dabfb..d5a655e 100644
---- a/lib/printing/printer_settings.dart
-+++ b/lib/printing/printer_settings.dart
-@@ -48,6 +48,8 @@ class PrinterSettings {
-   final PaperWidth paper;
-   final PrinterProfile profile;
-   final bool autoReconnect, autoPrint, autoCut;
-+  final bool openDrawerOnCash;
-+  final int drawerPin;
-   final String storeName, header, footer;
-   final int feedLines, baud;
-   const PrinterSettings({
-@@ -59,6 +61,8 @@ class PrinterSettings {
-     this.autoReconnect = true,
-     this.autoPrint = true,
-     this.autoCut = false,
-+    this.openDrawerOnCash = false,
-+    this.drawerPin = 0,
-     this.storeName = kShopName,
-     this.header = kShopLine2,
-     this.footer = kReceiptFooter,
-@@ -79,6 +83,8 @@ class PrinterSettings {
-           bool? autoReconnect,
-           bool? autoPrint,
-           bool? autoCut,
-+          bool? openDrawerOnCash,
-+          int? drawerPin,
-           String? storeName,
-           String? header,
-           String? footer,
-@@ -93,6 +99,8 @@ class PrinterSettings {
-           autoReconnect: autoReconnect ?? this.autoReconnect,
-           autoPrint: autoPrint ?? this.autoPrint,
-           autoCut: autoCut ?? this.autoCut,
-+          openDrawerOnCash: openDrawerOnCash ?? this.openDrawerOnCash,
-+          drawerPin: drawerPin ?? this.drawerPin,
-           storeName: storeName ?? this.storeName,
-           header: header ?? this.header,
-           footer: footer ?? this.footer,
-@@ -108,6 +116,8 @@ class PrinterSettings {
-         'autoReconnect': autoReconnect,
-         'autoPrint': autoPrint,
-         'autoCut': autoCut,
-+        'openDrawerOnCash': openDrawerOnCash,
-+        'drawerPin': drawerPin,
-         'storeName': storeName,
-         'header': header,
-         'footer': footer,
-@@ -132,6 +142,8 @@ class PrinterSettings {
-         autoReconnect: m['autoReconnect'] as bool? ?? true,
-         autoPrint: m['autoPrint'] as bool? ?? true,
-         autoCut: m['autoCut'] as bool? ?? false,
-+        openDrawerOnCash: m['openDrawerOnCash'] as bool? ?? false,
-+        drawerPin: m['drawerPin'] == 1 ? 1 : 0,
-         storeName: m['storeName'] as String? ?? kShopName,
-         header: m['header'] as String? ?? kShopLine2,
-         footer: m['footer'] as String? ?? kReceiptFooter,
 diff --git a/lib/screens/register/checkout_dialog.dart b/lib/screens/register/checkout_dialog.dart
-index 3e8684c..191e47e 100644
+index 191e47e..7662930 100644
 --- a/lib/screens/register/checkout_dialog.dart
 +++ b/lib/screens/register/checkout_dialog.dart
-@@ -5,6 +5,7 @@ import '../../core/constants.dart';
- import '../../core/format.dart';
- import '../../core/theme.dart';
- import '../../data/models.dart';
-+import '../../data/payment_method.dart';
- import '../../state/app_state.dart';
- import '../../widgets/keypad.dart';
- import '../../widgets/ui.dart';
-@@ -38,6 +39,7 @@ class _CheckoutDialogState extends State<CheckoutDialog> {
+@@ -39,7 +39,6 @@ class _CheckoutDialogState extends State<CheckoutDialog> {
    String _cashStr = '';
    late _Field _active = widget.focusDiscount ? _Field.discount : _Field.cash;
    bool _cashMethod = true;
-+  PaymentMethod _nonCashMethod = PaymentMethod.eWallet;
+-  PaymentMethod _nonCashMethod = PaymentMethod.eWallet;
    bool _busy = false;
    String? _error;
  
-@@ -82,8 +84,8 @@ class _CheckoutDialogState extends State<CheckoutDialog> {
+@@ -84,7 +83,7 @@ class _CheckoutDialogState extends State<CheckoutDialog> {
      final input = CheckoutInput(
        discountType: discount <= 0 ? DiscountType.none : DiscountType.amount,
        discountValue: discount,
--      paymentMethod: _cashMethod ? 'cash' : 'other',
--      cashReceived: _cash,
-+      paymentMethod: (_cashMethod ? PaymentMethod.cash : _nonCashMethod).name,
-+      cashReceived: _cashMethod ? _cash : 0,
+-      paymentMethod: (_cashMethod ? PaymentMethod.cash : _nonCashMethod).name,
++      paymentMethod: (_cashMethod ? PaymentMethod.cash : PaymentMethod.eWallet).name,
+       cashReceived: _cashMethod ? _cash : 0,
      );
      final res = await s.checkout(input);
-     if (!mounted) return;
-@@ -190,7 +192,7 @@ class _CheckoutDialogState extends State<CheckoutDialog> {
+@@ -192,31 +191,14 @@ class _CheckoutDialogState extends State<CheckoutDialog> {
                      _active = _Field.cash;
                    })),
            Pill(
--              label: 'Card or e-wallet',
-+              label: 'Non-cash',
-               icon: Icons.credit_card_rounded,
+-              label: 'Non-cash',
+-              icon: Icons.credit_card_rounded,
++              label: 'E-wallet',
++              icon: Icons.account_balance_wallet_outlined,
                selected: !_cashMethod,
                onTap: () => setState(() {
-@@ -198,6 +200,23 @@ class _CheckoutDialogState extends State<CheckoutDialog> {
+                     _cashMethod = false;
                      _active = _Field.discount;
                    })),
          ]),
-+        if (!_cashMethod)
-+          Wrap(spacing: 8, children: [
-+            for (final method in const [
-+              PaymentMethod.eWallet,
-+              PaymentMethod.card,
-+              PaymentMethod.bankTransfer,
-+            ])
-+              Pill(
-+                label: switch (method) {
-+                  PaymentMethod.eWallet => 'GCash / Maya',
-+                  PaymentMethod.card => 'Card',
-+                  _ => 'Bank transfer',
-+                },
-+                selected: _nonCashMethod == method,
-+                onTap: () => setState(() => _nonCashMethod = method),
-+              ),
-+          ]),
+-        if (!_cashMethod)
+-          Wrap(spacing: 8, children: [
+-            for (final method in const [
+-              PaymentMethod.eWallet,
+-              PaymentMethod.card,
+-              PaymentMethod.bankTransfer,
+-            ])
+-              Pill(
+-                label: switch (method) {
+-                  PaymentMethod.eWallet => 'GCash / Maya',
+-                  PaymentMethod.card => 'Card',
+-                  _ => 'Bank transfer',
+-                },
+-                selected: _nonCashMethod == method,
+-                onTap: () => setState(() => _nonCashMethod = method),
+-              ),
+-          ]),
          if (_cashMethod) ...[
            const SizedBox(height: 12),
            Wrap(spacing: 8, runSpacing: 8, children: [
-diff --git a/lib/screens/register/sale_complete_dialog.dart b/lib/screens/register/sale_complete_dialog.dart
-index c1a852a..4338469 100644
---- a/lib/screens/register/sale_complete_dialog.dart
-+++ b/lib/screens/register/sale_complete_dialog.dart
-@@ -3,8 +3,11 @@ import 'package:flutter/material.dart';
- import '../../core/format.dart';
- import '../../core/theme.dart';
- import '../../data/models.dart';
-+import '../../data/payment_method.dart';
-+import '../../printing/printer_service.dart';
- import '../../services/receipt_service.dart';
- import '../settings/print_failure_banner.dart';
-+import '../settings/drawer_failure_banner.dart';
- import '../../widgets/ui.dart';
- 
- Future<void> showSaleComplete(BuildContext context, CheckoutResult r) {
-@@ -62,6 +65,27 @@ Future<void> showSaleComplete(BuildContext context, CheckoutResult r) {
-           ),
-           const SizedBox(height: 22),
-           const PrintFailureBanner(),
-+          const DrawerFailureBanner(),
-+          if (r.paymentMethod == PaymentMethod.cash)
-+            AnimatedBuilder(
-+              animation: PrinterService.instance,
-+              builder: (context, _) {
-+                final printer = PrinterService.instance;
-+                if (printer.settings.openDrawerOnCash) return const SizedBox.shrink();
-+                return TextButton.icon(
-+                  onPressed: printer.busy ? null : () async {
-+                    final ok = await printer.openDrawer(saleId: r.saleId, reconnect: true);
-+                    if (!ok && context.mounted) {
-+                      ScaffoldMessenger.of(context).showSnackBar(
-+                        const SnackBar(content: Text('Drawer command failed.')),
-+                      );
-+                    }
-+                  },
-+                  icon: const Icon(Icons.point_of_sale),
-+                  label: const Text('Open Drawer'),
-+                );
-+              },
-+            ),
-           Row(children: [
-             Expanded(
-               child: SecondaryButton(
-diff --git a/lib/screens/settings/printer_settings_screen.dart b/lib/screens/settings/printer_settings_screen.dart
-index bb93da0..072092a 100644
---- a/lib/screens/settings/printer_settings_screen.dart
-+++ b/lib/screens/settings/printer_settings_screen.dart
-@@ -282,6 +282,34 @@ class _PrinterSettingsScreenState extends State<PrinterSettingsScreen>
-                   value: s.autoPrint,
-                   onChanged: (v) =>
-                       _run(() => printer.save(s.copyWith(autoPrint: v)))),
-+              SwitchListTile(
-+                  title: const Text('Open drawer on cash payment'),
-+                  value: s.openDrawerOnCash,
-+                  onChanged: (v) =>
-+                      _run(() => printer.save(s.copyWith(openDrawerOnCash: v)))),
-+              DropdownButtonFormField<int>(
-+                  initialValue: s.drawerPin,
-+                  decoration: const InputDecoration(labelText: 'Drawer pin'),
-+                  items: const [
-+                    DropdownMenuItem(value: 0, child: Text('Pin 0')),
-+                    DropdownMenuItem(value: 1, child: Text('Pin 1')),
-+                  ],
-+                  onChanged: (v) {
-+                    if (v != null) {
-+                      _run(() => printer.save(s.copyWith(drawerPin: v)));
-+                    }
-+                  }),
-+              OutlinedButton.icon(
-+                  onPressed: working || printer.busy || !printer.supported
-+                      ? null
-+                      : () => _run(() async {
-+                            final ok = await printer.openDrawer(reconnect: true);
-+                            message(ok
-+                                ? 'Drawer command sent.'
-+                                : printer.drawerError ?? 'Drawer command failed.');
-+                          }),
-+                  icon: const Icon(Icons.point_of_sale),
-+                  label: const Text('Test Drawer')),
-               SwitchListTile(
-                   title: const Text('Auto-cut (if supported)'),
-                   value: s.autoCut,
-diff --git a/lib/screens/shell.dart b/lib/screens/shell.dart
-index 1bb71ce..4f9f64e 100644
---- a/lib/screens/shell.dart
-+++ b/lib/screens/shell.dart
-@@ -13,6 +13,7 @@ import 'register/register_screen.dart';
- import 'reports/reports_screen.dart';
- import 'sales/sales_screen.dart';
- import 'settings/print_failure_banner.dart';
-+import 'settings/drawer_failure_banner.dart';
- import 'settings/settings_screen.dart';
- import 'staff_account_dialog.dart';
- import 'splash.dart';
-@@ -99,6 +100,7 @@ class _ShellState extends State<Shell> with WidgetsBindingObserver {
-                 key: const ValueKey('screen-area'),
-                 child: Column(children: [
-                   const PrintFailureBanner(),
-+                  const DrawerFailureBanner(),
-                   Expanded(
-                     child: Stack(fit: StackFit.expand, children: [
-                       for (var i = 0; i < 4; i++)
-diff --git a/lib/state/app_state.dart b/lib/state/app_state.dart
-index 889bd4d..5f8b724 100644
---- a/lib/state/app_state.dart
-+++ b/lib/state/app_state.dart
-@@ -9,6 +9,7 @@ import '../core/manila_time.dart';
- import '../core/shop_clock.dart';
- import '../data/database.dart';
- import '../data/models.dart';
-+import '../data/payment_method.dart';
- import '../printing/printer_service.dart';
- import '../printing/receipt_snapshot_repository.dart';
- 
-@@ -401,12 +402,12 @@ class AppState extends ChangeNotifier {
-               total: res.total,
-               cash: input.cashReceived,
-               change: res.change,
--              method: input.paymentMethod,
-+              method: input.normalizedMethod.name,
-               time: ShopClock.now(),
-               items: lines.fold(0, (n, l) => n + l.qty),
+@@ -294,7 +276,7 @@ class _CheckoutDialogState extends State<CheckoutDialog> {
              ),
-             lines);
--        unawaited(onPaymentConfirmed(receipt));
-+        unawaited(onPaymentConfirmed(receipt, input.normalizedMethod));
-       }
-       try {
-         await refresh();
-@@ -423,7 +424,8 @@ class AppState extends ChangeNotifier {
-   }
- 
-   /// Persist the confirmed receipt before submitting any printer work.
--  Future<void> onPaymentConfirmed(Receipt snapshot) async {
-+  Future<void> onPaymentConfirmed(
-+      Receipt snapshot, PaymentMethod paymentMethod) async {
-     final printer = PrinterService.instance;
-     try {
-       // Prices can change on another terminal during checkout.
-@@ -441,6 +443,10 @@ class AppState extends ChangeNotifier {
-       printer.reportFailure(
-           snapshot.sale.id, 'Sale saved. Receipt could not be prepared: $e');
-     }
-+    if (DrawerPolicy.shouldOpen(paymentMethod,
-+        enabled: printer.settings.openDrawerOnCash)) {
-+      await printer.openDrawer(saleId: snapshot.sale.id);
-+    }
-   }
- 
-   // ── Inventory ────────────────────────────────────────────────────────────
+           ],
+         ] else
+-          Text('The card or e-wallet payment is recorded as paid in full.',
++          Text('The e-wallet payment is recorded as paid in full.',
+               style: sans(14.5, color: c.muted, h: 1.45)),
+         const SizedBox(height: 20),
+         if (_error != null)
 diff --git a/lib/data/payment_method.dart b/lib/data/payment_method.dart
 new file mode 100644
 index 0000000..5e5cc07
@@ -470,10 +116,10 @@ index 0000000..5e5cc07
 +}
 diff --git a/lib/screens/settings/drawer_failure_banner.dart b/lib/screens/settings/drawer_failure_banner.dart
 new file mode 100644
-index 0000000..06fe298
+index 0000000..69868b8
 --- /dev/null
 +++ b/lib/screens/settings/drawer_failure_banner.dart
-@@ -0,0 +1,37 @@
+@@ -0,0 +1,41 @@
 +import 'package:flutter/material.dart';
 +
 +import '../../printing/printer_service.dart';
@@ -495,9 +141,13 @@ index 0000000..06fe298
 +              child: Row(children: [
 +                const Icon(Icons.point_of_sale),
 +                const SizedBox(width: 8),
-+                Expanded(child: Text('Sale saved. Drawer command failed. ${printer.drawerError ?? ''}')),
++                Expanded(
++                    child: Text(
++                        'Sale saved. Drawer command failed. ${printer.drawerError ?? ''}')),
 +                TextButton(
-+                  onPressed: printer.busy ? null : () => printer.openDrawer(saleId: id, reconnect: true),
++                  onPressed: printer.busy
++                      ? null
++                      : () => printer.openDrawer(saleId: id, reconnect: true),
 +                  child: const Text('Retry Drawer'),
 +                ),
 +                IconButton(

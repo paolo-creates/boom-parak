@@ -39,7 +39,6 @@ class _CheckoutDialogState extends State<CheckoutDialog> {
   String _cashStr = '';
   late _Field _active = widget.focusDiscount ? _Field.discount : _Field.cash;
   bool _cashMethod = true;
-  PaymentMethod _nonCashMethod = PaymentMethod.eWallet;
   bool _busy = false;
   String? _error;
 
@@ -84,7 +83,8 @@ class _CheckoutDialogState extends State<CheckoutDialog> {
     final input = CheckoutInput(
       discountType: discount <= 0 ? DiscountType.none : DiscountType.amount,
       discountValue: discount,
-      paymentMethod: (_cashMethod ? PaymentMethod.cash : _nonCashMethod).name,
+      paymentMethod:
+          (_cashMethod ? PaymentMethod.cash : PaymentMethod.eWallet).name,
       cashReceived: _cashMethod ? _cash : 0,
     );
     final res = await s.checkout(input);
@@ -192,31 +192,14 @@ class _CheckoutDialogState extends State<CheckoutDialog> {
                     _active = _Field.cash;
                   })),
           Pill(
-              label: 'Non-cash',
-              icon: Icons.credit_card_rounded,
+              label: 'E-wallet',
+              icon: Icons.account_balance_wallet_outlined,
               selected: !_cashMethod,
               onTap: () => setState(() {
                     _cashMethod = false;
                     _active = _Field.discount;
                   })),
         ]),
-        if (!_cashMethod)
-          Wrap(spacing: 8, children: [
-            for (final method in const [
-              PaymentMethod.eWallet,
-              PaymentMethod.card,
-              PaymentMethod.bankTransfer,
-            ])
-              Pill(
-                label: switch (method) {
-                  PaymentMethod.eWallet => 'GCash / Maya',
-                  PaymentMethod.card => 'Card',
-                  _ => 'Bank transfer',
-                },
-                selected: _nonCashMethod == method,
-                onTap: () => setState(() => _nonCashMethod = method),
-              ),
-          ]),
         if (_cashMethod) ...[
           const SizedBox(height: 12),
           Wrap(spacing: 8, runSpacing: 8, children: [
@@ -294,7 +277,7 @@ class _CheckoutDialogState extends State<CheckoutDialog> {
             ),
           ],
         ] else
-          Text('The card or e-wallet payment is recorded as paid in full.',
+          Text('The e-wallet payment is recorded as paid in full.',
               style: sans(14.5, color: c.muted, h: 1.45)),
         const SizedBox(height: 20),
         if (_error != null)
