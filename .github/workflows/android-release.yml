@@ -1,0 +1,60 @@
+name: Android Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.47.9'
+          channel: stable
+
+      - name: Verify release version
+        run: |
+          VERSION=$(sed -n 's/^version: *\([^+ ]*\).*/\1/p' pubspec.yaml)
+          test "$GITHUB_REF_NAME" = "v$VERSION"
+
+      - name: Install dependencies
+        run: flutter pub get
+
+      - name: Build signed APK
+        env:
+          KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          BOOM_PARAK_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          BOOM_PARAK_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          BOOM_PARAK_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          export BOOM_PARAK_KEYSTORE_PATH="$RUNNER_TEMP/boom-parak.jks"
+          trap 'rm -f "$BOOM_PARAK_KEYSTORE_PATH"' EXIT
+
+          printf '%s' "$KEYSTORE_BASE64" | base64 --decode > "$BOOM_PARAK_KEYSTORE_PATH"
+          flutter build apk --release
+
+      - name: Publish GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cp build/app/outputs/flutter-apk/app-release.apk \
+            boom-parak-android.apk
+
+          gh release create "$GITHUB_REF_NAME" \
+            boom-parak-android.apk \
+            --verify-tag \
+            --title "$GITHUB_REF_NAME" \
+            --generate-notes

@@ -3,8 +3,10 @@ import 'package:provider/provider.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../core/theme.dart';
+import '../services/app_update_service.dart';
 import '../state/app_state.dart';
 import '../widgets/app_logo.dart';
+import '../widgets/app_update_dialog.dart';
 import '../widgets/ui.dart';
 import 'inventory/inventory_screen.dart';
 import 'register/register_screen.dart';
@@ -182,6 +184,7 @@ class _BottomNav extends StatelessWidget {
           onSelected: (action) {
             if (action == 'theme') onToggleDark();
             if (action == 'staff') onCreateStaff();
+            if (action == 'updates') showAppUpdateDialog(context);
             if (action == 'signout') _signOut();
           },
           itemBuilder: (_) => [
@@ -190,6 +193,9 @@ class _BottomNav extends StatelessWidget {
             if (isAdmin)
               const PopupMenuItem(
                   value: 'staff', child: Text('Create staff account')),
+            if (AppUpdateService.supported)
+              const PopupMenuItem(
+                  value: 'updates', child: Text('Check for updates')),
             const PopupMenuItem(value: 'signout', child: Text('Sign out')),
           ],
         ),
@@ -281,6 +287,13 @@ class _Rail extends StatelessWidget {
             tooltip: 'Create staff account',
             onPressed: onCreateStaff,
             icon: Icon(Icons.person_add_alt_1_rounded,
+                size: context.u(22), color: c.muted),
+          ),
+        if (AppUpdateService.supported)
+          IconButton(
+            tooltip: 'Check for updates',
+            onPressed: () => showAppUpdateDialog(context),
+            icon: Icon(Icons.system_update_alt_rounded,
                 size: context.u(22), color: c.muted),
           ),
         const SizedBox(height: 14),
