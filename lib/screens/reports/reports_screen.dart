@@ -32,6 +32,7 @@ class _ReportsScreenState extends State<ReportsScreen>
     ..forward();
 
   ReportPeriod _period = ReportPeriod.week;
+  DateTime? _specificDate;
   _Tab _tab = _Tab.all;
   _SortKey _sort = _SortKey.units;
   bool _asc = false;
@@ -47,10 +48,13 @@ class _ReportsScreenState extends State<ReportsScreen>
 
   Future<ReportData> _data(int version) {
     final key =
-        '${_period.index}-$version-${manilaDayStart(ShopClock.now()).millisecondsSinceEpoch}';
+        '${_period.index}-${_specificDate?.millisecondsSinceEpoch}-$version-${manilaDayStart(ShopClock.now()).millisecondsSinceEpoch}';
     if (key != _key || _future == null) {
       _key = key;
-      final r = _period.range(ShopClock.now());
+      final r = _specificDate == null
+          ? _period.range(ShopClock.now())
+          : DateRange(manilaDayStart(_specificDate!),
+              manilaDayStart(_specificDate!, dayOffset: 1));
       _future = DatabaseHelper.instance.report(start: r.start, end: r.end);
     }
     return _future!;
@@ -183,7 +187,9 @@ class _ReportsScreenState extends State<ReportsScreen>
         final rows = _rows(d, s.products);
         final maxUnits = rows.fold<int>(0, (a, p) => p.units > a ? p.units : a);
         final byId = {for (final p in s.products) p.id: p};
-        final trend = buildTrend(d.sales, _period, ShopClock.now());
+        final trend = buildTrend(d.sales,
+            _specificDate == null ? _period : ReportPeriod.today,
+            _specificDate ?? ShopClock.now());
 
         return CustomScrollView(slivers: [
           SliverPadding(
@@ -212,8 +218,30 @@ class _ReportsScreenState extends State<ReportsScreen>
                       for (final p in ReportPeriod.values)
                         Pill(
                             label: p.label,
-                            selected: _period == p,
-                            onTap: () => setState(() => _period = p)),
+                            selected: _specificDate == null && _period == p,
+                            onTap: () => setState(() {
+                              _specificDate = null;
+                              _period = p;
+                            })),
+                      Pill(
+                        label: _specificDate == null
+                            ? 'Specific date'
+                            : dateLabel(_specificDate!),
+                        icon: Icons.calendar_today_outlined,
+                        selected: _specificDate != null,
+                        onTap: () async {
+                          final now = manilaTime(ShopClock.now());
+                          final picked = await showDatePicker(
+                            context: context,
+                            initialDate: _specificDate ?? now,
+                            firstDate: DateTime(2020),
+                            lastDate: DateTime(now.year, now.month, now.day),
+                          );
+                          if (picked != null && mounted) {
+                            setState(() => _specificDate = picked);
+                          }
+                        },
+                      ),
                     ]),
                   ),
                   const SizedBox(height: 20),

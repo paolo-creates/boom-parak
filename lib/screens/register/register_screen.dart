@@ -47,6 +47,15 @@ class _RegisterScreenState extends State<RegisterScreen>
         mainAxisExtent: context.u(172).clamp(172.0, 242.0).toDouble(),
       );
     }
+    final size = MediaQuery.sizeOf(context);
+    if (size.width < 600 && size.height >= size.width) {
+      return const SliverGridDelegateWithFixedCrossAxisCount(
+        crossAxisCount: 2,
+        mainAxisSpacing: 12,
+        crossAxisSpacing: 12,
+        mainAxisExtent: 172,
+      );
+    }
     return SliverGridDelegateWithFixedCrossAxisCount(
       crossAxisCount: (width / 250).floor().clamp(1, 8),
       mainAxisSpacing: 12,

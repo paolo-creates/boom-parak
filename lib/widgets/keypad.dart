@@ -8,9 +8,9 @@ class NumPad extends StatelessWidget {
   const NumPad({super.key, required this.onKey});
 
   static const _rows = [
-    ['7', '8', '9'],
-    ['4', '5', '6'],
     ['1', '2', '3'],
+    ['4', '5', '6'],
+    ['7', '8', '9'],
     ['.', '0', 'back'],
   ];
 

@@ -29,6 +29,7 @@ class _SalesScreenState extends State<SalesScreen>
     ..forward();
   final _search = TextEditingController();
   ReportPeriod _period = ReportPeriod.today;
+  DateTime? _specificDate;
   _SaleSort _sort = _SaleSort.newest;
   String _q = '';
 
@@ -44,11 +45,15 @@ class _SalesScreenState extends State<SalesScreen>
 
   Future<List<SaleSummary>> _data(int version) {
     final key =
-        '${_period.index}-$version-${manilaDayStart(ShopClock.now()).millisecondsSinceEpoch}';
+        '${_period.index}-${_specificDate?.millisecondsSinceEpoch}-$version-${manilaDayStart(ShopClock.now()).millisecondsSinceEpoch}';
     if (key != _key || _future == null) {
       _key = key;
-      final r = _period.range(ShopClock.now());
-      _future = widget.loadSales?.call(_period) ??
+      final selected = _specificDate;
+      final r = selected == null
+          ? _period.range(ShopClock.now())
+          : DateRange(manilaDayStart(selected),
+              manilaDayStart(selected, dayOffset: 1));
+      _future = (selected == null ? widget.loadSales?.call(_period) : null) ??
           DatabaseHelper.instance.getSales(start: r.start, end: r.end);
     }
     return _future!;
@@ -132,8 +137,30 @@ class _SalesScreenState extends State<SalesScreen>
                   for (final p in ReportPeriod.values)
                     Pill(
                         label: p.label,
-                        selected: _period == p,
-                        onTap: () => setState(() => _period = p)),
+                        selected: _specificDate == null && _period == p,
+                        onTap: () => setState(() {
+                          _specificDate = null;
+                          _period = p;
+                        })),
+                  Pill(
+                    label: _specificDate == null
+                        ? 'Specific date'
+                        : dateLabel(_specificDate!),
+                    icon: Icons.calendar_today_outlined,
+                    selected: _specificDate != null,
+                    onTap: () async {
+                      final now = manilaTime(ShopClock.now());
+                      final picked = await showDatePicker(
+                        context: context,
+                        initialDate: _specificDate ?? now,
+                        firstDate: DateTime(2020),
+                        lastDate: DateTime(now.year, now.month, now.day),
+                      );
+                      if (picked != null && mounted) {
+                        setState(() => _specificDate = picked);
+                      }
+                    },
+                  ),
                 ]),
               ),
               const SizedBox(height: 16),
